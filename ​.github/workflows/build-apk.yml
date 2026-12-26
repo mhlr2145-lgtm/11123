@@ -1,0 +1,33 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: |
+          set -e
+          # 1) 저장소 루트에 이미 압축이 풀린 프로젝트(app/ + build.gradle.kts)가 있으면 바로 빌드
+          if [ -f "settings.gradle.kts" ] && [ -d "app" ]; then
+            echo "Found Android project at repository root."
+            gradle assembleDebug --stacktrace
+            APK_PATH="app/build/outputs/apk/debug/app-debug.apk
