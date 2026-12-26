@@ -1,33 +1,26 @@
-name: Build Debug APK
-
-on:
-  push:
-    branches: [ "main", "master" ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
       - name: Build Debug APK
         run: |
-          set -e
-          # 1) 저장소 루트에 이미 압축이 풀린 프로젝트(app/ + build.gradle.kts)가 있으면 바로 빌드
-          if [ -f "settings.gradle.kts" ] && [ -d "app" ]; then
-            echo "Found Android project at repository root."
-            gradle assembleDebug --stacktrace
-            APK_PATH="app/build/outputs/apk/debug/app-debug.apk
+          set -o pipefail
+          rm -rf extracted_proj
+          mkdir -p extracted_proj
+          ZIP_FILE=$(ls -t E7ProfileCardMacro_v2_Pro_AndroidProject*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            if [ -f "settings.gradle.kts" ] && [ -d "app" ]; then
+              PROJ_DIR="$PWD"
+            else
+              echo "ZIP 파일도 없고 루트에 settings.gradle.kts도 없습니다."
+              ls -la
+              exit 1
+            fi
+          else
+            echo "Using ZIP: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d extracted_proj
+            PROJ_DIR=$(find extracted_proj -maxdepth 3 -name "settings.gradle.kts" -printf "%h\n" | head -n 1)
+          fi
+          cd "$PROJ_DIR"
+          gradle assembleDebug --no-daemon 2>&1 | tee /tmp/build.log || {
+            echo "===== ACTUAL ERROR ====="
+            grep -E "e: |FAILURE:|Execution failed|AAPT:|Unresolved reference|Could not" /tmp/build.log | head -n 40
+            exit 1
+          }
+          echo "APK_PATH=$PWD/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
